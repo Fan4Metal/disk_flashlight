@@ -50,10 +50,16 @@ english.ContextMenuTask=Add the "Analyze with Disk Flashlight" item to the conte
 russian.ContextMenuTask=Добавить пункт «Анализировать в Disk Flashlight» в контекстное меню папок и дисков
 english.ContextMenuVerb=Analyze with Disk Flashlight
 russian.ContextMenuVerb=Анализировать в Disk Flashlight
+english.UpdatesGroup=Updates:
+russian.UpdatesGroup=Обновления:
+english.UpdatesTask=Check for updates at start-up (once a day)
+russian.UpdatesTask=Проверять обновления при запуске (раз в сутки)
 
 [Tasks]
 Name: "contextmenu"; Description: "{cm:ContextMenuTask}"; GroupDescription: "{cm:ContextMenuGroup}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+; Its initial state is the program's own setting (CurPageChanged below).
+Name: "checkupdates"; Description: "{cm:UpdatesTask}"; GroupDescription: "{cm:UpdatesGroup}"
 
 [Files]
 Source: "..\target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
@@ -80,4 +86,51 @@ Root: HKCU; Subkey: "Software\Classes\Drive\shell\DiskFlashlight"; ValueType: st
 Root: HKCU; Subkey: "Software\Classes\Drive\shell\DiskFlashlight\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""; Tasks: contextmenu
 
 [Run]
+; The update check, written into the settings by the program itself
+; (--updates); a silent installation (an update the program installs, or
+; make_release.py --install) leaves the setting as it is.
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--updates on"; Flags: runhidden waituntilterminated skipifsilent; Tasks: checkupdates
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--updates off"; Flags: runhidden waituntilterminated skipifsilent; Tasks: not checkupdates
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+; An update installed by the program (src\update.rs starts the installer
+; with /SILENT /relaunch=1 as it quits): the program starts again.
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: Relaunch
+
+[Code]
+// The update check as the program has it (About may have changed it since
+// the last installation): off only when its settings say so, so that a
+// first installation has it on. The settings of an installed copy, in the
+// profile: JSON (`"check_updates": false`) or eframe's RON storage, which
+// keeps the value as a string (`"check_updates": "false"`).
+function UpdatesEnabled: Boolean;
+var
+  Settings: AnsiString;
+begin
+  Result := True;
+  if LoadStringFromFile(ExpandConstant('{userappdata}\Disk Flashlight\data\app.ron'), Settings) then
+    Result := (Pos('"check_updates": false', Settings) = 0) and (Pos('"check_updates": "false"', Settings) = 0);
+end;
+
+var
+  UpdatesTaskSet: Boolean;
+
+// The update check's task set from the setting when its page is first
+// shown, not again when the page is reached with Back and Next.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpSelectTasks) and not UpdatesTaskSet then
+  begin
+    UpdatesTaskSet := True;
+    if UpdatesEnabled then
+      WizardSelectTasks('checkupdates')
+    else
+      WizardSelectTasks('!checkupdates');
+  end;
+end;
+
+// Started again after a silent update the program asked for; an
+// interactive installation offers it on its last page instead.
+function Relaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:relaunch|0}') = '1');
+end;

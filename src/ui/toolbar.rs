@@ -262,10 +262,8 @@ impl App {
             // About at the right end (after a newer version, if one was
             // found); the path takes the space left over.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if let Some(tag) = self.updates.newer()
-                    && update_button(ui, tag).clicked()
-                {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::release_url(tag)));
+                if self.updates.newer().is_some() {
+                    update_button(ui, &mut self.updates);
                 }
                 if ui
                     .button(tr!("About", "О программе"))
@@ -431,20 +429,29 @@ fn elide_middle(s: &str, max: usize) -> String {
     format!("{start}…{end}")
 }
 
-/// The theme switch: a half-filled circle while following Windows, a sun
-/// for the light theme, a moon for the dark one; a click moves on to the
-/// next of the three.
-/// A newer release: its version with a download arrow in the link colour;
-/// a click opens its release page.
-fn update_button(ui: &mut Ui, tag: &str) -> egui::Response {
+/// A newer release: its version with a download arrow in the link colour,
+/// and the share received while its installer downloads. A click opens its
+/// menu: install it (the installed copy only; `Updates::can_install`), stop
+/// the download, open the release page.
+fn update_button(ui: &mut Ui, updates: &mut crate::update::Updates) {
     use egui::{Stroke, pos2, vec2};
-    let version = crate::update::version_of(tag);
+    let Some(tag) = updates.newer().map(str::to_owned) else { return };
+    let version = crate::update::version_of(&tag).to_owned();
+    let progress = updates.progress();
+    let text = match progress {
+        Some(p) => format!("{version} · {:.0}%", p * 100.0),
+        None => version.clone(),
+    };
     let icon = ui.id().with("update_icon");
-    let resp = egui::Button::new((egui::Atom::custom(icon, vec2(12.0, 14.0)), version)).atom_ui(ui);
-    let response = resp.response.clone().on_hover_text(tr!(
-        format!("Version {version} is available: open its release page"),
-        format!("Доступна версия {version}: открыть страницу выпуска")
-    ));
+    let resp = egui::Button::new((egui::Atom::custom(icon, vec2(12.0, 14.0)), text)).atom_ui(ui);
+    let tip = if progress.is_some() {
+        tr!(format!("Downloading version {version}"), format!("Загружается версия {version}"))
+    } else if updates.can_install() {
+        tr!(format!("Version {version} is available: install it or open its release page"), format!("Доступна версия {version}: установить или открыть страницу выпуска"))
+    } else {
+        tr!(format!("Version {version} is available: open its release page"), format!("Доступна версия {version}: открыть страницу выпуска"))
+    };
+    let response = resp.response.clone().on_hover_text(tip);
     if let Some(rect) = resp.rect(icon) {
         let stroke = Stroke::new(1.6, ui.visuals().hyperlink_color);
         let painter = ui.painter();
@@ -456,7 +463,12 @@ fn update_button(ui: &mut Ui, tag: &str) -> egui::Response {
         painter.line_segment([pos2(cx + 4.0, tip - 4.0), pos2(cx, tip)], stroke);
         painter.line_segment([pos2(rect.left() + 0.5, bottom), pos2(rect.right() - 0.5, bottom)], stroke);
     }
-    response
+    egui::Popup::menu(&response).show(|ui| {
+        super::update_actions(ui, updates, &version);
+        if ui.button(tr!("Open the release page", "Открыть страницу выпуска")).clicked() {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::release_url(&tag)));
+        }
+    });
 }
 
 fn theme_button(ui: &mut Ui, theme: ThemePreference) -> egui::Response {

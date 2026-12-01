@@ -287,11 +287,69 @@ fn sort_from(name: &str) -> Option<ListSort> {
     }
 }
 
+/// Writes `check_updates` into eframe's settings file `file` without
+/// eframe, for the installer's `--updates on|off` (tools/setup.iss):
+/// eframe's storage is a RON map of strings (`"key": "value"`) whose
+/// writer is not public. The entry is replaced where it is, else put first
+/// in the map; a file missing or empty (the portable archive's) becomes a
+/// map of that entry alone.
+pub fn store_check_updates(file: &Path, on: bool) -> std::io::Result<()> {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let value = if on { "true" } else { "false" };
+    std::fs::write(file, with_ron_entry(&text, "check_updates", value))
+}
+
+/// `text`, eframe's RON map of strings, with `key` set to `value` (neither
+/// needs escaping).
+fn with_ron_entry(text: &str, key: &str, value: &str) -> String {
+    let entry = format!("\"{key}\": \"{value}\"");
+    let name = format!("\"{key}\":");
+    if let Some(at) = text.find(&name) {
+        let after = at + name.len();
+        let rest = &text[after..];
+        let space = rest.len() - rest.trim_start().len();
+        if rest[space..].starts_with('"')
+            && let Some(close) = rest[space + 1..].find('"')
+        {
+            let end = after + space + 1 + close + 1;
+            return format!("{}{entry}{}", &text[..at], &text[end..]);
+        }
+    }
+    match text.find('{') {
+        Some(brace) => format!("{}{{\n  {entry},{}", &text[..brace], &text[brace + 1..]),
+        None => format!("{{\n  {entry},\n}}\n"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use eframe::Storage;
     use std::collections::HashMap;
+
+    #[test]
+    fn the_installer_sets_the_update_check_in_eframes_file() {
+        // As eframe writes it: values are RON strings, some with escapes.
+        let file = "{\n  \"theme\": \"dark\",\n  \"check_updates\": \"false\",\n  \"egui\": \"(a: \\\"b\\\")\",\n}\n";
+        let on = super::with_ron_entry(file, "check_updates", "true");
+        assert_eq!(on, file.replace("\"check_updates\": \"false\"", "\"check_updates\": \"true\""));
+        assert_eq!(super::with_ron_entry(&on, "check_updates", "false"), file);
+        // Not there yet, an empty map, an empty file.
+        let added = super::with_ron_entry("{\n  \"theme\": \"dark\",\n}\n", "check_updates", "true");
+        assert_eq!(added, "{\n  \"check_updates\": \"true\",\n  \"theme\": \"dark\",\n}\n");
+        assert_eq!(super::with_ron_entry("{}", "check_updates", "true"), "{\n  \"check_updates\": \"true\",}");
+        assert_eq!(super::with_ron_entry("", "check_updates", "true"), "{\n  \"check_updates\": \"true\",\n}\n");
+        // Through the file.
+        let path = std::env::temp_dir().join(format!("updates_setting_test_{}.ron", std::process::id()));
+        std::fs::write(&path, "").unwrap();
+        super::store_check_updates(&path, false).unwrap();
+        super::store_check_updates(&path, true).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{\n  \"check_updates\": \"true\",\n}\n");
+        std::fs::remove_file(path).unwrap();
+    }
 
     #[derive(Default)]
     struct MemStorage(HashMap<String, String>);

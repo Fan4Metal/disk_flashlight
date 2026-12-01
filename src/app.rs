@@ -26,6 +26,9 @@ use crate::ui::tree::TreeView;
 use crate::update::Updates;
 
 pub struct App {
+    /// The quit under way is for the update's installer, started by
+    /// `on_exit` after eframe's save.
+    installing_update: bool,
     /// Light, dark or as in Windows (the toolbar's theme button).
     pub theme: egui::ThemePreference,
     pub model: Option<Arc<Model>>,
@@ -164,6 +167,7 @@ impl App {
             (Instant::now() + UNCLOAK_TIMEOUT, frame, maximized)
         });
         let mut app = Self {
+            installing_update: false,
             theme: settings.theme,
             model: None,
             scan: None,
@@ -865,6 +869,20 @@ impl eframe::App for App {
         .save(storage);
     }
 
+    /// After eframe's save: the update's installer, when the quit is for
+    /// it, which starts the program again (`/relaunch=1`, tools/setup.iss).
+    fn on_exit(&mut self) {
+        if self.installing_update
+            && let Err(e) = self.updates.launch_installer()
+        {
+            log::warn!("{e}");
+            scan::win::error_box(
+                "Disk Flashlight",
+                &tr!(format!("The update could not be installed.\n\n{e}"), format!("Не удалось установить обновление.\n\n{e}")),
+            );
+        }
+    }
+
     fn ui(&mut self, root_ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = root_ui.ctx().clone();
         // eframe shows the window after the first frame; maximize it from
@@ -882,6 +900,12 @@ impl eframe::App for App {
         self.poll_scan(&ctx);
         self.poll_delete();
         self.updates.poll();
+        // The installer downloaded: the window closes for it, not while a
+        // folder is scanned (the request waits till then).
+        if !self.installing_update && self.scan.is_none() && self.updates.take_install_request() {
+            self.installing_update = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         self.show_confirm_delete(&ctx);
         // Not while a window is over the chart: its keys would change what
         // is behind it.

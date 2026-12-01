@@ -126,9 +126,9 @@ fn update_section(ui: &mut Ui, updates: &mut Updates) {
     )
     .on_hover_text(tr!(
         "Asks api.github.com for the latest release; nothing else is sent, \
-         and nothing is downloaded",
+         and nothing is downloaded until an update is installed",
         "Запрашивает у api.github.com последний выпуск; больше ничего не \
-         отправляется и не скачивается"
+         отправляется, и ничего не скачивается, пока не выбрана установка обновления"
     ));
     if updates.enabled && !before {
         updates.start_if_due(ui.ctx());
@@ -153,12 +153,13 @@ fn update_section(ui: &mut Ui, updates: &mut Updates) {
         Status::UpToDate => {
             ui.weak(tr!("This is the latest version", "Установлена последняя версия"));
         }
-        Status::Newer(tag) => {
-            let version = version_of(tag);
+        Status::Newer(release) => {
+            let version = version_of(&release.tag).to_owned();
             ui.hyperlink_to(
                 tr!(format!("Version {version} is available"), format!("Доступна версия {version}")),
-                release_url(tag),
+                release_url(&release.tag),
             );
+            super::update_actions(ui, updates, &version);
         }
         Status::Failed(e) => {
             ui.weak(tr!("Could not check for updates", "Не удалось проверить обновления"))

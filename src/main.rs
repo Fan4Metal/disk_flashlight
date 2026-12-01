@@ -51,6 +51,19 @@ fn attach_parent_console() {
 
 fn main() -> anyhow::Result<()> {
     env_logger::init();
+    // The installer's task: the update check at start-up on or off, as
+    // About's checkbox sets it (tools/setup.iss).
+    if std::env::args().nth(1).as_deref() == Some("--updates") {
+        let on = match std::env::args().nth(2).as_deref() {
+            Some("on") => true,
+            Some("off") => false,
+            _ => anyhow::bail!("--updates needs on or off"),
+        };
+        if let Some(file) = &settings::location().file {
+            settings::store_check_updates(file, on).context("--updates")?;
+        }
+        return Ok(());
+    }
     let cli_mode = std::env::args()
         .skip(1)
         .any(|a| matches!(a.as_str(), "--bench" | "--export" | "--version" | "-V" | "-h" | "--help"));
