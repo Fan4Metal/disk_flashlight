@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use egui::{ThemePreference, Ui};
+use egui::Ui;
 
 use crate::app::App;
 use crate::format::human_size;
@@ -271,19 +271,11 @@ impl App {
                 if self.updates.newer().is_some() {
                     update_button(ui, &mut self.updates);
                 }
-                if ui
-                    .button(tr!("About", "О программе"))
-                    .on_hover_text(tr!("About Disk Flashlight (F1)", "О программе Disk Flashlight (F1)"))
-                    .clicked()
-                {
-                    self.about.open = true;
+                if super::about_button(ui).clicked() {
+                    self.about.toggle();
                 }
-                if theme_button(ui, self.theme).clicked() {
-                    self.theme = match self.theme {
-                        ThemePreference::System => ThemePreference::Light,
-                        ThemePreference::Light => ThemePreference::Dark,
-                        ThemePreference::Dark => ThemePreference::System,
-                    };
+                if super::theme_button(ui, self.theme).clicked() {
+                    self.theme = super::next_theme(self.theme);
                     ui.ctx().set_theme(self.theme);
                 }
                 ui.separator();
@@ -440,7 +432,7 @@ fn elide_middle(s: &str, max: usize) -> String {
 /// menu: install it (the installed copy only; `Updates::can_install`), stop
 /// the download, open the release page.
 fn update_button(ui: &mut Ui, updates: &mut crate::update::Updates) {
-    use egui::{Stroke, pos2, vec2};
+    use super::icons::{self, Icon};
     let Some(tag) = updates.newer().map(str::to_owned) else { return };
     let version = crate::update::version_of(&tag).to_owned();
     let progress = updates.progress();
@@ -449,7 +441,7 @@ fn update_button(ui: &mut Ui, updates: &mut crate::update::Updates) {
         None => version.clone(),
     };
     let icon = ui.id().with("update_icon");
-    let resp = egui::Button::new((egui::Atom::custom(icon, vec2(12.0, 14.0)), text)).atom_ui(ui);
+    let resp = egui::Button::new((egui::Atom::custom(icon, egui::Vec2::splat(icons::SIZE)), text)).atom_ui(ui);
     let tip = if progress.is_some() {
         tr!(format!("Downloading version {version}"), format!("Загружается версия {version}"))
     } else if updates.can_install() {
@@ -459,15 +451,8 @@ fn update_button(ui: &mut Ui, updates: &mut crate::update::Updates) {
     };
     let response = resp.response.clone().on_hover_text(tip);
     if let Some(rect) = resp.rect(icon) {
-        let stroke = Stroke::new(1.6, ui.visuals().hyperlink_color);
-        let painter = ui.painter();
-        let (cx, top, bottom) = (rect.center().x, rect.top() + 1.5, rect.bottom() - 1.5);
-        let tip = bottom - 3.0;
-        // Arrow down onto a tray.
-        painter.line_segment([pos2(cx, top), pos2(cx, tip)], stroke);
-        painter.line_segment([pos2(cx - 4.0, tip - 4.0), pos2(cx, tip)], stroke);
-        painter.line_segment([pos2(cx + 4.0, tip - 4.0), pos2(cx, tip)], stroke);
-        painter.line_segment([pos2(rect.left() + 0.5, bottom), pos2(rect.right() - 0.5, bottom)], stroke);
+        let (link, fill) = (ui.visuals().hyperlink_color, ui.style().interact(&response).weak_bg_fill);
+        icons::paint(ui.painter(), Icon::Download, rect.center(), icons::SIZE, link, fill);
     }
     egui::Popup::menu(&response).show(|ui| {
         super::update_actions(ui, updates, &version);
@@ -478,58 +463,6 @@ fn update_button(ui: &mut Ui, updates: &mut crate::update::Updates) {
             }
         }
     });
-}
-
-fn theme_button(ui: &mut Ui, theme: ThemePreference) -> egui::Response {
-    use egui::{Shape, Stroke, pos2, vec2};
-    let icon = ui.id().with("theme_icon");
-    let resp = egui::Button::new(egui::Atom::custom(icon, vec2(14.0, 14.0))).atom_ui(ui);
-    let tip = match theme {
-        ThemePreference::System => tr!(
-            "Theme: as in Windows (click: light)",
-            "Тема: как в Windows (щелчок: светлая)"
-        ),
-        ThemePreference::Light => tr!("Theme: light (click: dark)", "Тема: светлая (щелчок: тёмная)"),
-        ThemePreference::Dark => tr!(
-            "Theme: dark (click: as in Windows)",
-            "Тема: тёмная (щелчок: как в Windows)"
-        ),
-    };
-    let response = resp.response.clone().on_hover_text(tip);
-    let Some(rect) = resp.rect(icon) else { return response };
-    let visuals = ui.style().interact(&response);
-    let (color, fill) = (visuals.text_color(), visuals.weak_bg_fill);
-    let painter = ui.painter();
-    let c = rect.center();
-    match theme {
-        ThemePreference::System => {
-            let r = 5.5;
-            painter.circle_stroke(c, r, Stroke::new(1.3, color));
-            // Left half filled: a convex half disc.
-            let half: Vec<_> = (0..=16)
-                .map(|i| {
-                    let a = std::f32::consts::PI * (0.5 + i as f32 / 16.0);
-                    c + vec2(r * a.cos(), -r * a.sin())
-                })
-                .collect();
-            painter.add(Shape::convex_polygon(half, color, Stroke::NONE));
-        }
-        ThemePreference::Light => {
-            painter.circle_filled(c, 3.2, color);
-            for i in 0..8 {
-                let a = std::f32::consts::TAU * i as f32 / 8.0;
-                let d = vec2(a.cos(), a.sin());
-                painter.line_segment([c + d * 5.0, c + d * 6.8], Stroke::new(1.3, color));
-            }
-        }
-        ThemePreference::Dark => {
-            // A crescent: a disc with another in the button's colour over
-            // its upper right.
-            painter.circle_filled(c, 6.0, color);
-            painter.circle_filled(pos2(c.x + 3.0, c.y - 2.2), 5.0, fill);
-        }
-    }
-    response
 }
 
 /// The Windows UAC shield (blue and yellow quarters), drawn into `rect` to

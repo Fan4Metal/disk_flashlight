@@ -2,13 +2,15 @@ pub mod about;
 pub mod chart;
 pub mod errors;
 pub mod files;
+pub mod icons;
 pub mod path_field;
 pub mod search;
 pub mod toolbar;
 pub mod tree;
 pub mod types;
 
-use egui::{Button, Color32, RichText, TextureHandle, TextureOptions, Ui};
+use egui::{Button, Color32, Response, RichText, TextureHandle, TextureOptions, ThemePreference, Ui};
+use icons::Icon;
 
 /// The app icon as a texture for `points` wide, from the smallest embedded
 /// size (64, 128, 256 px) that covers it at the display's pixel density;
@@ -23,6 +25,57 @@ pub fn app_icon(ctx: &egui::Context, points: f32, cache: &mut Option<TextureHand
         *cache = Some(ctx.load_texture(format!("app_icon_{size}"), image, options));
     }
     cache.clone().expect("set above")
+}
+
+/// A toolbar button with `icon` (`icons::SIZE` points) in the button's
+/// text colour; `selected` gives it the look of a toggle that is on.
+pub fn icon_button(ui: &mut Ui, icon: Icon, selected: bool, tip: &str) -> Response {
+    let id = ui.id().with(("icon", icon));
+    let resp = egui::Button::new(egui::Atom::custom(id, egui::Vec2::splat(icons::SIZE)))
+        .selected(selected)
+        .atom_ui(ui);
+    let response = resp.response.clone().on_hover_text(tip);
+    if let Some(rect) = resp.rect(id) {
+        let visuals = ui.style().interact_selectable(&response, selected);
+        icons::paint(ui.painter(), icon, rect.center(), icons::SIZE, visuals.text_color(), visuals.weak_bg_fill);
+    }
+    response
+}
+
+/// Opens the About window: an "i" in a circle.
+pub fn about_button(ui: &mut Ui) -> Response {
+    let tip = tr!(format!("About {} (F1)", crate::APP_NAME), format!("О программе {} (F1)", crate::APP_NAME));
+    icon_button(ui, Icon::Info, false, &tip)
+}
+
+/// The theme after `theme` in the switch's cycle: as in Windows, light, dark.
+pub fn next_theme(theme: ThemePreference) -> ThemePreference {
+    match theme {
+        ThemePreference::System => ThemePreference::Light,
+        ThemePreference::Light => ThemePreference::Dark,
+        ThemePreference::Dark => ThemePreference::System,
+    }
+}
+
+/// The theme switch: a half-filled circle while following Windows, a sun
+/// for the light theme, a moon for the dark one; a click moves on to the
+/// next of the three (`next_theme`).
+pub fn theme_button(ui: &mut Ui, theme: ThemePreference) -> Response {
+    let tip = match theme {
+        ThemePreference::System => {
+            tr!("Theme: as in Windows (click: light)", "Тема: как в Windows (щелчок: светлая)")
+        }
+        ThemePreference::Light => tr!("Theme: light (click: dark)", "Тема: светлая (щелчок: тёмная)"),
+        ThemePreference::Dark => {
+            tr!("Theme: dark (click: as in Windows)", "Тема: тёмная (щелчок: как в Windows)")
+        }
+    };
+    let icon = match theme {
+        ThemePreference::System => Icon::ThemeSystem,
+        ThemePreference::Light => Icon::ThemeLight,
+        ThemePreference::Dark => Icon::ThemeDark,
+    };
+    icon_button(ui, icon, false, tip)
 }
 
 /// A new generation for highlights on the chart (search matches, a file

@@ -42,6 +42,10 @@ fn lang_label(choice: LangChoice) -> String {
 }
 
 impl AboutDialog {
+    pub fn toggle(&mut self) {
+        self.open = !self.open;
+    }
+
     pub fn show(&mut self, ctx: &egui::Context, updates: &mut Updates) {
         if !self.open {
             return;

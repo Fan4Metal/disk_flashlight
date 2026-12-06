@@ -870,7 +870,7 @@ impl App {
             self.set_rings(self.chart.params.max_depth.saturating_sub(1));
         }
         if about {
-            self.about.open = true;
+            self.about.toggle();
         }
         if find {
             self.side = SideView::Search;
