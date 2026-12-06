@@ -1073,7 +1073,7 @@ impl eframe::App for App {
                         ui.add_space((ui.available_height() * 0.5 - START_ICON).max(0.0));
                         ui.image((icon.id(), egui::vec2(START_ICON, START_ICON)));
                         ui.add_space(14.0);
-                        ui.label(egui::RichText::new("Disk Flashlight").size(30.0).strong());
+                        ui.label(egui::RichText::new(crate::APP_NAME).size(30.0).strong());
                         ui.weak(tr!(
                             format!("Version {}", crate::VERSION),
                             format!("Версия {}", crate::VERSION)

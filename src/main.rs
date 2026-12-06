@@ -23,9 +23,10 @@ use std::time::Instant;
 use anyhow::Context;
 use format::{human_size, thousands};
 
-/// Version from Cargo.toml, shared by the About window, `--version`, the
-/// installer and the GitHub release tag.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// Version from Cargo.toml, shown in About and printed by `--version`; a
+/// development version ("0.6.0-dev") carries the commit it was built from
+/// (`build.rs`). The update check compares `CARGO_PKG_VERSION` instead.
+pub const VERSION: &str = env!("APP_VERSION");
 /// eframe app id; also names the settings folder in `%APPDATA%` (unless the
 /// copy is portable, see `settings::location`).
 const APP_ID: &str = "Disk Flashlight";
