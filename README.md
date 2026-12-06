@@ -24,6 +24,8 @@ Disk Flashlight shows the scanned directory as a sunburst chart: the current dir
 
 ![Disk Flashlight showing drive C: as a sunburst chart, with the directory tree on the left](images/screenshot.png)
 
+*Screenshot of version 0.6.0.*
+
 The project is written in Rust and uses [egui](https://github.com/emilk/egui) with the OpenGL (glow) backend.
 
 ## Highlights

@@ -24,6 +24,8 @@ Disk Flashlight отображает отсканированный катало
 
 ![Disk Flashlight: диск C: в виде секторной диаграммы, слева дерево каталогов](images/screenshot.png)
 
+*Снимок окна версии 0.6.0 (английский интерфейс).*
+
 Проект написан на Rust и использует [egui](https://github.com/emilk/egui) с backend OpenGL (glow).
 
 ## Основное
