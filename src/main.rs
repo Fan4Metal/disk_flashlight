@@ -29,6 +29,19 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// eframe app id; also names the settings folder in `%APPDATA%` (unless the
 /// copy is portable, see `settings::location`).
 const APP_ID: &str = "Disk Flashlight";
+/// The name shown in the window title, About and the Licenses window.
+pub const APP_NAME: &str = "Disk Flashlight";
+
+/// The app icon rasterised at build time (`build.rs`) as straight RGBA,
+/// `size` x `size` pixels for 64, 128 and 256 (any other size gets 256),
+/// so that nothing is drawn at start-up.
+pub fn embedded_icon(size: u32) -> &'static [u8] {
+    match size {
+        64 => include_bytes!(concat!(env!("OUT_DIR"), "/app_icon_64.rgba")),
+        128 => include_bytes!(concat!(env!("OUT_DIR"), "/app_icon_128.rgba")),
+        _ => include_bytes!(concat!(env!("OUT_DIR"), "/app_icon_256.rgba")),
+    }
+}
 
 /// The saved window was maximized: it is created normal and maximized once
 /// shown (see `main`), and `App` reads this to do so.
@@ -166,12 +179,12 @@ fn main() -> anyhow::Result<()> {
     install_panic_hook(stored.file.as_ref().and_then(|f| f.parent()).map(|d| d.join(CRASH_LOG)));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Disk Flashlight")
+            .with_title(APP_NAME)
             .with_inner_size([1200.0, 800.0])
             // Widened to what the toolbar needs by `App::fit_min_width`.
             .with_min_inner_size(app::MIN_WINDOW)
             .with_icon(egui::IconData {
-                rgba: icon::rgba(64),
+                rgba: embedded_icon(64).to_vec(),
                 width: 64,
                 height: 64,
             }),

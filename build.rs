@@ -8,10 +8,17 @@ fn main() {
     println!("cargo:rerun-if-changed=src/icon.rs");
     println!("cargo:rerun-if-changed=build.rs");
 
+    let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    // The icon as raw RGBA for the window icon and About (see
+    // `main::embedded_icon`), so that nothing is rasterised at start-up.
+    for size in [64u32, 128, 256] {
+        std::fs::write(out_dir.join(format!("app_icon_{size}.rgba")), icon::rgba(size))
+            .expect("write an icon");
+    }
+
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-    let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
     let ico_path = out_dir.join("app.ico");
     std::fs::write(&ico_path, icon::ico(&[16, 20, 24, 32, 40, 48, 64, 256]))
         .expect("write app.ico");
