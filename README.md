@@ -79,9 +79,9 @@ The scheme is selected in the toolbar.
 
 - **Navigation.** A click on a directory sector makes it the centre, and on a file moves to its folder; a click on the centre goes up. Back, forward and up navigation keeps a history.
 - **Zoom and pan.** The mouse wheel zooms the chart towards the cursor, up to 200x; dragging with the middle mouse button pans it (see [Keyboard and mouse](#keyboard-and-mouse)).
-- **Context menu.** A right-click offers **Open in Explorer**, **Properties**, **Copy path** and **Delete…** for the sector under the cursor, or for the current directory when the centre is right-clicked; the same menu is available in the directory tree and in the file lists. `Ctrl+C` copies the full path of the item under the mouse in the chart or in a list, or of the centre of the chart when the mouse is elsewhere.
+- **Context menu.** A right-click offers **Open in Explorer**, **Properties**, **Copy path**, **Rescan** and **Delete…** for the sector under the cursor, or for the current directory when the centre is right-clicked; the same menu is available in the directory tree and in the file lists. `Ctrl+C` copies the full path of the item under the mouse in the chart or in a list, or of the centre of the chart when the mouse is elsewhere.
 - **Deletion.** **Delete…** asks for confirmation and moves the item to the Recycle Bin (Windows warns before deleting permanently an item that cannot be recycled); the chart, the tree and the lists are then updated without a rescan. The scanned folder itself cannot be deleted.
-- **Rescanning.** A rescan keeps the current folder, the navigation history, the folders expanded in the tree, the zoom of the chart, the selected type and the selected items, and the previous results stay visible until it finishes; if the folder no longer exists, the view moves to its closest remaining parent. When another drive or folder is chosen, the previous results are cleared at once and a spinner with the scan progress is shown instead.
+- **Rescanning.** A rescan keeps the current folder, the navigation history, the folders expanded in the tree, the zoom of the chart, the selected type and the selected items, and the previous results stay visible until it finishes; if the folder no longer exists, the view moves to its closest remaining parent. **Rescan** on the toolbar and `F5` scan again only the folder in the centre of the chart, and **Rescan** in the context menu only the folder clicked (for a file, its folder): the result takes its place in the current results, so after a change made outside the program there is no need to scan the whole drive again; a folder that no longer exists is removed from the results. `Ctrl+F5`, or a click on **Rescan** with `Ctrl` held, scans the whole drive or folder again. When another drive or folder is chosen, the previous results are cleared at once and a spinner with the scan progress is shown instead.
 
 ### Side panel
 
@@ -151,7 +151,8 @@ The version is shown in the **About** window.
 |---|---|
 | `Backspace` | Up one level (with a selected sector, the folder left stays selected) |
 | `Alt+Left`, `Alt+Right` | Back and forward through history |
-| `F5` | Rescan |
+| `F5` | Rescan the folder in the centre of the chart |
+| `Ctrl+F5` | Rescan the whole drive or folder |
 | `Ctrl+F` | Open the search |
 | `Ctrl+C` | Copy the path of the item under the mouse (or of the centre) |
 | `+`, `-` | Add or remove a ring |

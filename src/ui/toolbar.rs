@@ -99,12 +99,18 @@ impl App {
                     egui::Button::new(tr!("Rescan", "Обновить")),
                 )
                 .on_hover_text(tr!(
-                    "Scan the current drive or folder again (F5)",
-                    "Просканировать текущий диск или папку заново (F5)"
+                    "Scan the folder in the centre of the chart again (F5); \
+                     with Ctrl, the whole drive or folder (Ctrl+F5)",
+                    "Просканировать заново папку в центре диаграммы (F5); \
+                     с Ctrl — весь диск или папку (Ctrl+F5)"
                 ))
                 .clicked()
             {
-                self.rescan();
+                if ui.input(|i| i.modifiers.command) {
+                    self.rescan();
+                } else {
+                    self.rescan_centre();
+                }
             }
 
             if !self.elevated {

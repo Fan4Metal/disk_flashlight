@@ -49,6 +49,8 @@ pub enum ItemCommand {
     Properties(u32),
     /// Put the full path on the clipboard.
     CopyPath(u32),
+    /// Scan the folder (the folder of a file) again.
+    Rescan(u32),
     /// Ask, then move to the Recycle Bin.
     Delete(u32),
 }
@@ -71,6 +73,16 @@ pub fn item_menu(ui: &mut Ui, id: u32) -> Option<ItemCommand> {
         .clicked()
     {
         command = Some(ItemCommand::CopyPath(id));
+    }
+    if ui
+        .button(tr!("Rescan", "Обновить"))
+        .on_hover_text(tr!(
+            "Scan this folder again (for a file, its folder)",
+            "Просканировать эту папку заново (для файла — его папку)"
+        ))
+        .clicked()
+    {
+        command = Some(ItemCommand::Rescan(id));
     }
     ui.separator();
     let delete = Button::new(RichText::new(tr!("Delete…", "Удалить…")).color(danger_text(ui))).shortcut_text("Del");

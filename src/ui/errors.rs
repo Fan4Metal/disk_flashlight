@@ -32,6 +32,19 @@ impl ErrorsView {
         };
     }
 
+    /// Errors of a rescan of `folder`: they replace those inside it. The
+    /// count drops only by the errors kept in the list, so past
+    /// `MAX_KEPT_ERRORS` it can stay too high until a whole rescan.
+    pub fn replace_under(&mut self, folder: &str, count: u64, list: Vec<ScanError>) {
+        let before = self.list.len();
+        self.list.retain(|e| !is_under(&e.path, folder));
+        let dropped = (before - self.list.len()) as u64;
+        self.count = self.count.saturating_sub(dropped) + count;
+        self.list.extend(list);
+        self.list.sort_by(|a, b| a.path.cmp(&b.path));
+        self.list.truncate(MAX_KEPT_ERRORS);
+    }
+
     /// The unreadable folders kept, by path.
     pub fn list(&self) -> &[ScanError] {
         &self.list
@@ -140,6 +153,13 @@ impl ErrorsView {
     }
 }
 
+/// Whether `path` is `folder` or inside it, ignoring case.
+fn is_under(path: &str, folder: &str) -> bool {
+    let folder = folder.trim_end_matches('\\');
+    path.get(..folder.len()).is_some_and(|head| head.eq_ignore_ascii_case(folder))
+        && matches!(path.as_bytes().get(folder.len()), None | Some(b'\\'))
+}
+
 /// One error: the folder's path, and the reason on the right.
 fn row(ui: &mut Ui, e: &ScanError) {
     ui.horizontal(|ui| {
@@ -162,4 +182,32 @@ fn row(ui: &mut Ui, e: &ScanError) {
             });
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn err(path: &str) -> ScanError {
+        ScanError {
+            path: path.into(),
+            message: "denied".into(),
+        }
+    }
+
+    #[test]
+    fn a_folder_rescan_replaces_its_errors() {
+        assert!(is_under(r"C:\A\B", r"C:\a"));
+        assert!(is_under(r"C:\A", r"c:\a\"));
+        assert!(!is_under(r"C:\AB", r"C:\A"));
+        assert!(is_under(r"C:\X", r"C:\"));
+
+        let mut v = ErrorsView::default();
+        v.set(5, vec![err(r"C:\A\x"), err(r"C:\B"), err(r"C:\A\y")]);
+        v.replace_under(r"C:\A", 1, vec![err(r"C:\A\z")]);
+        // Two kept errors under C:\A went, one came; the two not kept stay.
+        assert_eq!(v.count, 4);
+        let paths: Vec<_> = v.list().iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, [r"C:\A\z", r"C:\B"]);
+    }
 }

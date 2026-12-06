@@ -288,7 +288,6 @@ impl Model {
     /// root name is ignored: the folder keeps its own), the sizes and counts
     /// above it adjusted. Ids change as with [`Self::without`]. Ages count
     /// from the newer scan. `id` must be a folder other than the root.
-    #[allow(dead_code)]
     pub fn with_subtree(&self, id: u32, sub: &Model) -> Model {
         debug_assert!(id != 0 && self.node(id).is_dir, "only a folder below the root is replaced");
         let edit = Edit::Replace(id, sub);

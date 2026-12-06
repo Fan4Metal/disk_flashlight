@@ -339,6 +339,35 @@ impl App {
         }
     }
 
+    /// Scan folder `id` (for a file, its folder) of the current results
+    /// again and put what is found in its place; the scanned folder itself
+    /// is a whole rescan.
+    pub fn rescan_folder(&mut self, id: u32) {
+        let Some(model) = self.model.clone() else {
+            return self.rescan();
+        };
+        if id as usize >= model.len() {
+            return;
+        }
+        let n = model.node(id);
+        let id = if n.is_dir { id } else { n.parent };
+        if id == 0 {
+            return self.rescan();
+        }
+        if self.scan.is_some() {
+            self.status = tr!("Another scan is still running", "Предыдущее сканирование ещё не закончено").into();
+            return;
+        }
+        let path = model.path(id);
+        self.status = tr!(format!("Scanning {path}"), format!("Сканирование {path}"));
+        self.scan = Some(scan::start_folder(model, id));
+    }
+
+    /// The folder in the centre of the chart scanned again (F5).
+    pub fn rescan_centre(&mut self) {
+        self.rescan_folder(self.nav.root);
+    }
+
     /// Add drives whose background query has returned.
     fn poll_drives(&mut self) {
         while let Ok(info) = self.drive_rx.try_recv() {
@@ -354,6 +383,53 @@ impl App {
         match h.try_result() {
             None => {
                 ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            Some(Ok((model, info))) if h.base.is_some() => {
+                let secs = h.started.elapsed().as_secs_f32();
+                let (_, _, _, errors) = h.progress.snapshot();
+                let failed = h.progress.take_failed();
+                let path = h.path.display().to_string();
+                let Some((base, id)) = h.base.clone() else { return };
+                let unchanged = self.model.as_ref().is_some_and(|m| Arc::ptr_eq(m, &base));
+                self.scan = None;
+                if !unchanged {
+                    // A deletion replaced the model meanwhile.
+                    self.status = tr!(
+                        format!("{path} was not updated: the results changed meanwhile; rescan it again"),
+                        format!("{path} не обновлена: результаты за это время изменились; обновите её снова")
+                    );
+                    return;
+                }
+                if info.gone {
+                    self.status = tr!(
+                        format!("{path} no longer exists and was removed from the results"),
+                        format!("Папки {path} больше нет, она убрана из результатов")
+                    );
+                    self.errors.replace_under(&path, 0, Vec::new());
+                } else {
+                    let (files, dirs) = model
+                        .find_item(&base.rel_path(id))
+                        .map_or((0, 0), |id| (model.node(id).files as u64, model.node(id).dirs as u64));
+                    let method = match info.method {
+                        Method::Mft => "MFT",
+                        Method::Walk => tr!("directory walk", "обход папок"),
+                    };
+                    self.status = tr!(
+                        format!(
+                            "Rescanned {path}: {} / {} in {secs:.1} s via {method}",
+                            crate::i18n::files(files),
+                            crate::i18n::folders(dirs)
+                        ),
+                        format!(
+                            "Папка {path} обновлена: {}, {} за {} с ({method})",
+                            crate::i18n::files(files),
+                            crate::i18n::folders(dirs),
+                            format!("{secs:.1}").replace('.', ",")
+                        )
+                    );
+                    self.errors.replace_under(&path, errors, failed);
+                }
+                self.set_model(model);
             }
             Some(Ok((model, info))) => {
                 let secs = h.started.elapsed().as_secs_f32();
@@ -464,6 +540,7 @@ impl App {
                 ctx.copy_text(path.clone());
                 self.status = tr!(format!("Copied {path}"), format!("Скопирован путь {path}"));
             }
+            ItemCommand::Rescan(id) => self.rescan_folder(id),
             ItemCommand::Delete(id) if id != 0 => {
                 if self.deleting.is_some() {
                     self.status = tr!("Another deletion is still running", "Предыдущее удаление ещё не закончено").into();
@@ -585,10 +662,12 @@ impl App {
     }
 
     /// Path being scanned or last scanned: a running scan wins over the
-    /// loaded result, which wins over the drive picker.
+    /// loaded result, which wins over the drive picker. A folder of the
+    /// results being rescanned does not count: the target stays the same.
     pub fn scan_target(&self) -> Option<String> {
         self.scan
             .as_ref()
+            .filter(|h| h.base.is_none())
             .map(|h| h.path.display().to_string())
             .or_else(|| self.model.as_ref().map(|m| m.root_path.clone()))
             .or_else(|| self.drive.clone())
@@ -766,7 +845,7 @@ impl App {
                 self.run_command(ItemCommand::CopyPath(id), ctx);
             }
         }
-        let (back, fwd, up, rescan, about, find, more, fewer) = ctx.input(|i| {
+        let (back, fwd, up, (rescan, rescan_all), about, find, more, fewer) = ctx.input(|i| {
             // `+` needs Shift on many layouts, so Shift is allowed; Ctrl with
             // them is egui's interface zoom.
             let plain = !i.modifiers.command && !i.modifiers.alt;
@@ -774,7 +853,10 @@ impl App {
                 i.modifiers.matches_exact(Modifiers::ALT) && i.key_pressed(Key::ArrowLeft),
                 i.modifiers.matches_exact(Modifiers::ALT) && i.key_pressed(Key::ArrowRight),
                 i.key_pressed(Key::Backspace),
-                i.key_pressed(Key::F5),
+                (
+                    i.modifiers.is_none() && i.key_pressed(Key::F5),
+                    i.modifiers.matches_exact(Modifiers::COMMAND) && i.key_pressed(Key::F5),
+                ),
                 i.key_pressed(Key::F1),
                 i.modifiers.matches_exact(Modifiers::COMMAND) && i.key_pressed(Key::F),
                 plain && (i.key_pressed(Key::Plus) || i.key_pressed(Key::Equals)),
@@ -810,6 +892,9 @@ impl App {
         }
         self.chart_keys(ctx);
         if rescan {
+            self.rescan_centre();
+        }
+        if rescan_all {
             self.rescan();
         }
     }
