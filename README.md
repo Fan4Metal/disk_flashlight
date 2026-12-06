@@ -24,7 +24,7 @@ Disk Flashlight shows the scanned directory as a sunburst chart: the current dir
 
 ![Disk Flashlight showing drive C: as a sunburst chart, with the directory tree on the left](images/screenshot.png)
 
-The project is written in Rust and uses [egui](https://github.com/emilk/egui) with the wgpu backend.
+The project is written in Rust and uses [egui](https://github.com/emilk/egui) with the OpenGL (glow) backend.
 
 ## Highlights
 
@@ -246,7 +246,7 @@ The project builds on Windows 10 or 11 (x64). The following was used; the comman
   winget install JRSoftware.InnoSetup
   ```
 
-The other dependencies (egui, wgpu, windows-sys and the rest) are downloaded by `cargo` on the first build.
+The other dependencies (egui, windows-sys and the rest) are downloaded by `cargo` on the first build.
 
 </details>
 

@@ -182,11 +182,9 @@ fn main() -> anyhow::Result<()> {
         persistence_path: if stored.portable { stored.file.clone() } else { None },
         // 4x MSAA: the chart is one big triangle mesh without egui's edge
         // feathering, so thin sectors and arcs would otherwise be jagged.
-        // DF_MSAA=1 turns it off (for comparison or a GPU without MSAA).
-        multisampling: std::env::var("DF_MSAA")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(4),
+        // DF_MSAA=0 turns it off (for comparison); without an OpenGL pixel
+        // format that has it, the app starts again so (`restart_without_msaa`).
+        multisampling: msaa_samples(),
         // eframe creates the window hidden and shows it after the first
         // frame, but winit shows a window created maximized at once
         // (ShowWindow(SW_MAXIMIZE)), which flashes an empty white window.
@@ -201,12 +199,42 @@ fn main() -> anyhow::Result<()> {
         })),
         ..Default::default()
     };
-    eframe::run_native(
+    let result = eframe::run_native(
         APP_ID,
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, initial)))),
-    )
-    .map_err(|e| anyhow::anyhow!("{e}"))
+    );
+    if let Err(eframe::Error::NoGlutinConfigs(..)) = &result
+        && restart_without_msaa()
+    {
+        return Ok(());
+    }
+    result.map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// MSAA samples asked of OpenGL: 4, or `DF_MSAA`.
+fn msaa_samples() -> u16 {
+    std::env::var("DF_MSAA").ok().and_then(|v| v.parse().ok()).unwrap_or(4)
+}
+
+/// With MSAA asked for, start this program again without it (`DF_MSAA=0`)
+/// and the same arguments; for a system whose OpenGL has no pixel format
+/// with MSAA (a virtual machine, a remote session), where eframe fails to
+/// create the window: an error, or a panic of its "failed to find a
+/// matching configuration". Returns whether the new copy was started.
+fn restart_without_msaa() -> bool {
+    if msaa_samples() <= 1 {
+        return false;
+    }
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    log::warn!("no OpenGL pixel format with MSAA; starting again without it");
+    std::process::Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .env("DF_MSAA", "0")
+        .spawn()
+        .is_ok()
 }
 
 /// Written next to the settings file when the app fails.
@@ -220,6 +248,12 @@ fn install_panic_hook(log: Option<PathBuf>) {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         default(info);
+        // eframe's glow back end panics when no pixel format has MSAA.
+        if info.payload_as_str().is_some_and(|m| m.contains("matching configuration"))
+            && restart_without_msaa()
+        {
+            std::process::exit(0);
+        }
         let thread = std::thread::current();
         let when = model::unix_now();
         let report = format!(

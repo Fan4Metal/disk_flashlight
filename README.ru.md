@@ -24,7 +24,7 @@ Disk Flashlight отображает отсканированный катало
 
 ![Disk Flashlight: диск C: в виде секторной диаграммы, слева дерево каталогов](images/screenshot.png)
 
-Проект написан на Rust и использует [egui](https://github.com/emilk/egui) с backend wgpu.
+Проект написан на Rust и использует [egui](https://github.com/emilk/egui) с backend OpenGL (glow).
 
 ## Основное
 
@@ -246,7 +246,7 @@ cargo build --release
   winget install JRSoftware.InnoSetup
   ```
 
-Остальные зависимости (egui, wgpu, windows-sys и другие) загружает `cargo` при первой сборке.
+Остальные зависимости (egui, windows-sys и другие) загружает `cargo` при первой сборке.
 
 </details>
 

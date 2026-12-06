@@ -8,7 +8,9 @@ repository = "https://github.com/Fan4Metal/disk_flashlight"
 license = "MIT"
 
 [dependencies]
-eframe = { version = "0.36", features = ["persistence"] }
+# OpenGL (glow), as the rest of the family: no wgpu, no accesskit; links
+# are opened through `scan::win::shell_open` (no `links` feature).
+eframe = { version = "0.36", default-features = false, features = ["glow", "default_fonts", "persistence"] }
 egui = "0.36"
 rayon = "1.12"
 crossbeam-channel = "0.5"

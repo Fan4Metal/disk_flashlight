@@ -160,13 +160,6 @@ impl App {
         // it before that frame reaches DWM: white for a moment. So it is
         // cloaked while still hidden and shown by `uncloak`.
         let hwnd = window_hwnd(cc);
-        // Dragging the window repaints nothing; DF_MOVE_REPAINT=1 brings
-        // back egui's repaint at every step, for comparison.
-        if let Some(hwnd) = hwnd
-            && std::env::var("DF_MOVE_REPAINT").is_err()
-        {
-            scan::win::quiet_moves(hwnd);
-        }
         let cloak = hwnd.map(|hwnd| {
             scan::win::cloak(hwnd, true);
             let frame = cc.egui_ctx.cumulative_frame_nr();
@@ -992,7 +985,7 @@ impl eframe::App for App {
 
     /// After eframe's save: the update's installer, when the quit is for
     /// it, which starts the program again (`/relaunch=1`, tools/setup.iss).
-    fn on_exit(&mut self) {
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         if self.installing_update
             && let Err(e) = self.updates.launch_installer()
         {

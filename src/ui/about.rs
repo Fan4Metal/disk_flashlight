@@ -64,8 +64,7 @@ impl AboutDialog {
                 ui.add_space(8.0);
                 let authors = AUTHORS.replace(':', ", ");
                 ui.label(tr!(format!("Author: {authors}"), format!("Автор: {authors}")));
-                ui.hyperlink_to(tr!("Homepage", "Сайт проекта"), REPOSITORY)
-                    .on_hover_text(REPOSITORY);
+                open_link(ui, tr!("Homepage", "Сайт проекта"), REPOSITORY);
                 ui.weak(tr!(format!("{LICENSE} License"), format!("Лицензия {LICENSE}")));
                 let stored = crate::settings::location();
                 let place = if stored.portable {
@@ -116,6 +115,14 @@ impl AboutDialog {
     }
 }
 
+/// A link labelled `text` that opens `url` in the browser, the address in
+/// its tooltip.
+pub(super) fn open_link(ui: &mut Ui, text: &str, url: &str) {
+    if ui.link(text).on_hover_text(url).clicked() && !crate::scan::win::shell_open(url) {
+        log::warn!("could not open {url}");
+    }
+}
+
 /// The update check: the start-up option, a button to check now and the
 /// outcome.
 fn update_section(ui: &mut Ui, updates: &mut Updates) {
@@ -155,9 +162,10 @@ fn update_section(ui: &mut Ui, updates: &mut Updates) {
         }
         Status::Newer(release) => {
             let version = version_of(&release.tag).to_owned();
-            ui.hyperlink_to(
-                tr!(format!("Version {version} is available"), format!("Доступна версия {version}")),
-                release_url(&release.tag),
+            open_link(
+                ui,
+                &tr!(format!("Version {version} is available"), format!("Доступна версия {version}")),
+                &release_url(&release.tag),
             );
             super::update_actions(ui, updates, &version);
         }

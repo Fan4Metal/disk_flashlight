@@ -472,7 +472,10 @@ fn update_button(ui: &mut Ui, updates: &mut crate::update::Updates) {
     egui::Popup::menu(&response).show(|ui| {
         super::update_actions(ui, updates, &version);
         if ui.button(tr!("Open the release page", "Открыть страницу выпуска")).clicked() {
-            ui.ctx().open_url(egui::OpenUrl::new_tab(crate::update::release_url(&tag)));
+            let url = crate::update::release_url(&tag);
+            if !crate::scan::win::shell_open(&url) {
+                log::warn!("could not open {url}");
+            }
         }
     });
 }

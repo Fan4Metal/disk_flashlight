@@ -262,76 +262,6 @@ pub fn cloak(hwnd: isize, on: bool) {
     }
 }
 
-/// The window procedure `quiet_moves` replaced, and whether the user is
-/// moving or sizing the window (between `WM_ENTERSIZEMOVE` and
-/// `WM_EXITSIZEMOVE`).
-static PREV_WNDPROC: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
-static IN_SIZE_MOVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-#[link(name = "user32")]
-unsafe extern "system" {
-    fn SetWindowLongPtrW(hwnd: isize, index: i32, value: isize) -> isize;
-    fn CallWindowProcW(prev: isize, hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> isize;
-}
-
-/// Let window `hwnd` be dragged without repainting at every step. winit
-/// turns each `WM_WINDOWPOSCHANGED` of a move into a `Moved` event, and
-/// egui repaints on it: while the window is dragged, every step of the
-/// move loop waits for a frame to be presented (two refreshes of the
-/// screen while the window moves, whatever the MSAA), and the window skips
-/// steps and lags behind the mouse in jerks (measured with a steady drag
-/// at ~65 steps a second: a quarter of the steps lost, pauses of 32 ms at
-/// the 90th percentile, against 17 ms without the repaints). A window
-/// that only moves needs no new frame (DWM moves
-/// its picture; eframe reads the position anew every frame), so during the
-/// move loop such a notification reaches winit with `SWP_NOMOVE` set. A
-/// resize, a snap or a change of monitor passes unchanged. user32 is
-/// declared by hand, as in `refresh_caption`.
-pub fn quiet_moves(hwnd: isize) {
-    const GWLP_WNDPROC: i32 = -4;
-    let ours: unsafe extern "system" fn(isize, u32, usize, isize) -> isize = quiet_moves_proc;
-    if PREV_WNDPROC.load(std::sync::atomic::Ordering::Relaxed) != 0 {
-        return;
-    }
-    let prev = unsafe { SetWindowLongPtrW(hwnd, GWLP_WNDPROC, ours as usize as isize) };
-    PREV_WNDPROC.store(prev, std::sync::atomic::Ordering::Relaxed);
-}
-
-unsafe extern "system" fn quiet_moves_proc(hwnd: isize, msg: u32, wparam: usize, lparam: isize) -> isize {
-    use std::sync::atomic::Ordering::Relaxed;
-    const WM_WINDOWPOSCHANGED: u32 = 0x0047;
-    const WM_ENTERSIZEMOVE: u32 = 0x0231;
-    const WM_EXITSIZEMOVE: u32 = 0x0232;
-    const SWP_NOSIZE: u32 = 0x0001;
-    const SWP_NOMOVE: u32 = 0x0002;
-    #[repr(C)]
-    #[derive(Clone, Copy)]
-    struct WindowPos {
-        hwnd: isize,
-        insert_after: isize,
-        x: i32,
-        y: i32,
-        cx: i32,
-        cy: i32,
-        flags: u32,
-    }
-    let prev = PREV_WNDPROC.load(Relaxed);
-    match msg {
-        WM_ENTERSIZEMOVE => IN_SIZE_MOVE.store(true, Relaxed),
-        WM_EXITSIZEMOVE => IN_SIZE_MOVE.store(false, Relaxed),
-        WM_WINDOWPOSCHANGED if lparam != 0 && IN_SIZE_MOVE.load(Relaxed) => {
-            // SAFETY: for this message `lparam` points to a WINDOWPOS.
-            let mut pos = unsafe { *(lparam as *const WindowPos) };
-            if pos.flags & SWP_NOSIZE != 0 && pos.flags & SWP_NOMOVE == 0 {
-                pos.flags |= SWP_NOMOVE;
-                return unsafe { CallWindowProcW(prev, hwnd, msg, wparam, (&raw mut pos) as isize) };
-            }
-        }
-        _ => {}
-    }
-    unsafe { CallWindowProcW(prev, hwnd, msg, wparam, lparam) }
-}
-
 /// Show `text` in a system message box with an error icon, waiting until
 /// it is closed. It needs no window of the app, so it also works when the
 /// app is failing. user32 is declared by hand, as in `refresh_caption`.
@@ -528,6 +458,28 @@ fn parse_full_dir_info(buf: &[u8], out: &mut Vec<DirEntry>) {
 /// Whether the process runs with administrator rights (needed for MFT reads).
 pub fn is_elevated() -> bool {
     unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+}
+
+/// Open `target` (a web address, a file or a folder) as Explorer would; a
+/// link opens in the default browser. eframe's own opening of links needs
+/// its `links` feature (the webbrowser crate), which is off.
+pub fn shell_open(target: &str) -> bool {
+    use windows_sys::Win32::UI::Shell::ShellExecuteW;
+    let verb = wide("open");
+    let file = wide(target);
+    const SW_SHOWNORMAL: i32 = 1;
+    let h = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecute returns a value > 32 on success.
+    h as isize > 32
 }
 
 /// Start this executable again with a UAC elevation prompt. Returns `false`
