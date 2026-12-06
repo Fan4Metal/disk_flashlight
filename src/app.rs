@@ -402,19 +402,37 @@ impl App {
 
     /// Show `model`, a new scan or an edited copy of the current one. The
     /// same path keeps the current folder (or its closest surviving
-    /// ancestor) and the history; anything else starts at the root.
+    /// ancestor), the history and what the views show, items matched by
+    /// path; anything else starts at the root.
     fn set_model(&mut self, model: Model) {
+        let model = Arc::new(model);
         match self.model.take() {
             Some(old) if same_path(&old.root_path, &model.root_path) => {
                 self.nav.remap(|id| model.find_dir(&old.rel_path(id)));
+                let map = |id: u32| model.find_item(&old.rel_path(id));
+                self.tree.remap(map);
+                self.files.remap(map);
+                self.search.remap(map);
+                self.types.remap(&old, &model, map);
+                self.chart.remap(map);
+                // An open confirmation stays with its item.
+                self.confirm_delete = self
+                    .confirm_delete
+                    .take()
+                    .filter(|(m, _)| Arc::ptr_eq(m, &old))
+                    .and_then(|(_, id)| map(id))
+                    .map(|id| (model.clone(), id));
             }
-            _ => self.nav.reset(),
+            _ => {
+                self.nav.reset();
+                self.tree.reset();
+                self.files.reset();
+                self.search.reset();
+                self.types.reset();
+                self.chart.invalidate();
+                self.tree.reveal(&model, self.nav.root);
+            }
         }
-        self.tree.reset();
-        self.files.reset();
-        self.search.reset();
-        self.types.reset();
-        self.tree.reveal(&model, self.nav.root);
         self.tree_hovered = None;
         let root = std::path::Path::new(&model.root_path);
         self.disk = if root.parent().is_none() {
@@ -422,8 +440,7 @@ impl App {
         } else {
             None
         };
-        self.model = Some(Arc::new(model));
-        self.chart.invalidate();
+        self.model = Some(model);
     }
 
     /// Carry out a context-menu command on an item of the current model.
@@ -550,8 +567,20 @@ impl App {
                 format!("Удалено не полностью: {}; для обновления просканируйте заново", d.path)
             ),
         };
-        if gone && self.model.as_ref().is_some_and(|m| Arc::ptr_eq(m, &d.model)) {
-            self.set_model(d.model.without(d.id));
+        // A rescan of the same folder may have replaced the model meanwhile:
+        // the item is then found by its path.
+        let current = self.model.as_ref().and_then(|m| {
+            let id = if Arc::ptr_eq(m, &d.model) {
+                Some(d.id)
+            } else if same_path(&m.root_path, &d.model.root_path) {
+                m.find_item(&d.model.rel_path(d.id)).filter(|&id| id != 0)
+            } else {
+                None
+            };
+            id.map(|id| (m.clone(), id))
+        });
+        if gone && let Some((m, id)) = current {
+            self.set_model(m.without(id));
         }
     }
 

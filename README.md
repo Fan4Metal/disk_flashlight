@@ -81,7 +81,7 @@ The scheme is selected in the toolbar.
 - **Zoom and pan.** The mouse wheel zooms the chart towards the cursor, up to 200x; dragging with the middle mouse button pans it (see [Keyboard and mouse](#keyboard-and-mouse)).
 - **Context menu.** A right-click offers **Open in Explorer**, **Properties**, **Copy path** and **Delete…** for the sector under the cursor, or for the current directory when the centre is right-clicked; the same menu is available in the directory tree and in the file lists. `Ctrl+C` copies the full path of the item under the mouse in the chart or in a list, or of the centre of the chart when the mouse is elsewhere.
 - **Deletion.** **Delete…** asks for confirmation and moves the item to the Recycle Bin (Windows warns before deleting permanently an item that cannot be recycled); the chart, the tree and the lists are then updated without a rescan. The scanned folder itself cannot be deleted.
-- **Rescanning.** A rescan keeps the current folder and the navigation history, and the previous results stay visible until it finishes; if the folder no longer exists, the view moves to its closest remaining parent. When another drive or folder is chosen, the previous results are cleared at once and a spinner with the scan progress is shown instead.
+- **Rescanning.** A rescan keeps the current folder, the navigation history, the folders expanded in the tree, the zoom of the chart, the selected type and the selected items, and the previous results stay visible until it finishes; if the folder no longer exists, the view moves to its closest remaining parent. When another drive or folder is chosen, the previous results are cleared at once and a spinner with the scan progress is shown instead.
 
 ### Side panel
 

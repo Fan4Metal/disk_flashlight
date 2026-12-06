@@ -129,6 +129,14 @@ pub fn unix_now() -> u32 {
         .map_or(0, |d| d.as_secs().min(u32::MAX as u64) as u32)
 }
 
+/// A change [`Model::raw_dir`] makes to the tree it copies.
+enum Edit<'a> {
+    /// Leave this item out.
+    Remove(u32),
+    /// Put the contents of this scan in place of this folder's.
+    Replace(u32, &'a Model),
+}
+
 #[derive(Debug, Default)]
 pub struct Model {
     nodes: Vec<Node>,
@@ -271,15 +279,28 @@ impl Model {
     /// map them by path (`rel_path` / `find_dir`). `id` must not be the root.
     pub fn without(&self, id: u32) -> Model {
         debug_assert_ne!(id, 0, "the root cannot be removed");
-        let mut m = Model::from_raw(self.raw_dir(0, id), self.root_path.clone(), self.cluster_size);
+        let mut m = Model::from_raw(self.raw_dir(0, Some(&Edit::Remove(id))), self.root_path.clone(), self.cluster_size);
         m.scanned_at = self.scanned_at;
         m
     }
 
-    /// The subtree of `dir` as a scanner would produce it, leaving out
-    /// `skip`. Directories before files, each in stored order, so that the
+    /// A copy with folder `id` replaced by `sub`, a new scan of it (whose
+    /// root name is ignored: the folder keeps its own), the sizes and counts
+    /// above it adjusted. Ids change as with [`Self::without`]. Ages count
+    /// from the newer scan. `id` must be a folder other than the root.
+    #[allow(dead_code)]
+    pub fn with_subtree(&self, id: u32, sub: &Model) -> Model {
+        debug_assert!(id != 0 && self.node(id).is_dir, "only a folder below the root is replaced");
+        let edit = Edit::Replace(id, sub);
+        let mut m = Model::from_raw(self.raw_dir(0, Some(&edit)), self.root_path.clone(), self.cluster_size);
+        m.scanned_at = self.scanned_at.max(sub.scanned_at);
+        m
+    }
+
+    /// The subtree of `dir` as a scanner would produce it, with `edit`
+    /// applied. Directories before files, each in stored order, so that the
     /// stable sort in `pack_children` keeps the order of equal sizes.
-    fn raw_dir(&self, dir: u32, skip: u32) -> RawDir {
+    fn raw_dir(&self, dir: u32, edit: Option<&Edit>) -> RawDir {
         // A folder left empty keeps the newest time of what it held.
         let mut d = RawDir {
             name: self.name(dir).to_string(),
@@ -288,10 +309,18 @@ impl Model {
         };
         for c in self.children(dir) {
             let n = self.node(c);
-            if c == skip {
-                continue;
-            } else if n.is_dir {
-                d.subdirs.push(self.raw_dir(c, skip));
+            match edit {
+                Some(&Edit::Remove(id)) if id == c => continue,
+                Some(&Edit::Replace(id, sub)) if id == c => {
+                    let mut r = sub.raw_dir(0, None);
+                    r.name = self.name(c).to_string();
+                    d.subdirs.push(r);
+                    continue;
+                }
+                _ => {}
+            }
+            if n.is_dir {
+                d.subdirs.push(self.raw_dir(c, edit));
             } else {
                 d.files.push(RawFile {
                     name: self.name(c).to_string(),
@@ -361,6 +390,15 @@ impl Model {
         }
         parts.reverse();
         parts
+    }
+
+    /// The item (file or folder) at `parts` from the root, if it exists.
+    pub fn find_item(&self, parts: &[&str]) -> Option<u32> {
+        let mut cur = 0;
+        for p in parts {
+            cur = self.children(cur).find(|&c| self.name(c) == *p)?;
+        }
+        Some(cur)
     }
 
     /// Directory reached by following `parts` from the root: the directory
@@ -1249,6 +1287,61 @@ mod tests {
         let n = m.without(m.find_dir(&["a", "deep"]));
         assert_eq!((n.node(0).size, n.node(0).files, n.node(0).dirs), (140, 4, 2));
         assert_eq!(n.find_dir(&["a", "deep"]), n.find_dir(&["a"]));
+    }
+
+    #[test]
+    fn with_subtree_puts_a_rescan_in_place() {
+        let raw = RawDir {
+            name: "root".into(),
+            files: vec![file("top.bin", 40)],
+            subdirs: vec![
+                RawDir {
+                    name: "a".into(),
+                    files: vec![file("a1", 30), file("a2", 20)],
+                    subdirs: vec![RawDir {
+                        name: "deep".into(),
+                        files: vec![file("d1", 5)],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                RawDir {
+                    name: "b".into(),
+                    files: vec![file("b1", 50)],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let m = Model::from_raw(raw, "X:\\".into(), 1);
+        // "a" now: a1 gone, a2 grown, deep gone, a new folder with a file.
+        let rescan = RawDir {
+            name: "whatever".into(),
+            files: vec![file("a2", 70)],
+            subdirs: vec![RawDir {
+                name: "new".into(),
+                files: vec![file("n1", 12)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let sub = Model::from_raw(rescan, "X:\\a".into(), 1);
+        let n = m.with_subtree(m.find_dir(&["a"]), &sub);
+        assert_eq!(n.len(), 8);
+        assert_eq!((n.node(0).size, n.node(0).files, n.node(0).dirs), (172, 4, 3));
+        let a = n.find_dir(&["a"]);
+        assert_eq!(n.name(a), "a");
+        assert_eq!((n.node(a).size, n.node(a).files, n.node(a).dirs), (82, 2, 1));
+        assert_eq!(n.find_item(&["a", "a1"]), None);
+        assert_eq!(n.find_item(&["a", "deep"]), None);
+        let n1 = n.find_item(&["a", "new", "n1"]).unwrap();
+        assert_eq!(n.path(n1), "X:\\a\\new\\n1");
+        // The rest is untouched, the order follows the new sizes.
+        assert_eq!(n.node(n.find_item(&["b", "b1"]).unwrap()).size, 50);
+        let names: Vec<_> = n.children(0).map(|c| n.name(c)).collect();
+        assert_eq!(names, ["a", "b", "top.bin"]);
+        assert_eq!(n.find_item(&["top.bin"]).map(|id| n.node(id).is_dir), Some(false));
+        assert_eq!(n.find_item(&["nothing"]), None);
     }
 
     #[test]

@@ -122,6 +122,12 @@ impl FileTypes {
         self.names.get(ty as usize).map_or("", |n| n)
     }
 
+    /// The type of extension `name` (lowercase, as [`Self::name`] gives
+    /// it), if any file has it: the same type in another model.
+    pub fn find(&self, name: &str) -> Option<u16> {
+        self.names.iter().position(|n| &**n == name).map(|i| i as u16)
+    }
+
     /// Colour slot of type `ty` (see `rank`), `OTHER` if it has none.
     #[inline]
     pub fn rank(&self, ty: u16) -> u8 {

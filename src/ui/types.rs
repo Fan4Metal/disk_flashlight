@@ -80,6 +80,19 @@ impl TypesView {
         *self = Self::default();
     }
 
+    /// Carry the unfolded and selected types and the selected file over
+    /// from `old` to `new`, a rescan of the same folder; `map` gives an
+    /// item's id in `new`. The rest is built again.
+    pub fn remap(&mut self, old: &Model, new: &Model, map: impl Fn(u32) -> Option<u32>) {
+        let ty = |t: u16| new.types.find(old.types.name(t));
+        *self = Self {
+            expanded: self.expanded.iter().filter_map(|&t| ty(t)).collect(),
+            selected: self.selected.and_then(ty),
+            selected_file: self.selected_file.and_then(map),
+            ..Self::default()
+        };
+    }
+
     /// Files of the selected type to colour on the chart.
     pub fn highlight(&self) -> Option<(u64, &[u64])> {
         self.selected.map(|_| (self.generation, &self.hits[..]))

@@ -66,6 +66,14 @@ impl SearchView {
         };
     }
 
+    /// [`Self::reset`] for a rescan of the same folder, keeping the
+    /// selected item; `map` gives an item's id in the new model.
+    pub fn remap(&mut self, map: impl Fn(u32) -> Option<u32>) {
+        let selected = self.selected.and_then(map);
+        self.reset();
+        self.selected = selected;
+    }
+
     /// Matches to colour in on the chart, with their generation: while
     /// there are any.
     pub fn highlight(&self) -> Option<(u64, &[u64])> {

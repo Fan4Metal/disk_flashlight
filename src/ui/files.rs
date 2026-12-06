@@ -142,6 +142,14 @@ impl FilesView {
         };
     }
 
+    /// [`Self::reset`] for a rescan of the same folder, keeping the
+    /// selected file; `map` gives an item's id in the new model.
+    pub fn remap(&mut self, map: impl Fn(u32) -> Option<u32>) {
+        let selected = self.selected.and_then(map);
+        self.reset();
+        self.selected = selected;
+    }
+
     /// The listed files, in the list's order.
     pub fn ids(&self) -> Vec<u32> {
         self.rows.iter().map(|r| r.0).collect()

@@ -112,6 +112,15 @@ impl TreeView {
         };
     }
 
+    /// [`Self::reset`] for a rescan of the same folder: the folders that
+    /// are still there stay expanded, and the list keeps its scroll
+    /// position. `map` gives an item's id in the new model.
+    pub fn remap(&mut self, map: impl Fn(u32) -> Option<u32>) {
+        let expanded: HashSet<u32> = self.expanded.iter().filter_map(|&id| map(id)).collect();
+        self.reset();
+        self.expanded.extend(expanded);
+    }
+
     /// Show `id`, the new centre of the chart: only it and its ancestors stay
     /// expanded, everything else collapses (so expansions do not pile up while
     /// navigating), and the tree scrolls to it.

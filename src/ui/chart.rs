@@ -108,6 +108,22 @@ impl ChartView {
         self.selected = None;
     }
 
+    /// [`Self::invalidate`] for a rescan of the same folder: the zoom, the
+    /// pan, the keyboard selection and an open context menu stay with
+    /// their items, if those are still there. `map` gives an item's id in
+    /// the new model.
+    pub fn remap(&mut self, map: impl Fn(u32) -> Option<u32>) {
+        let view_root = self.view_root.and_then(&map);
+        let menu_node = self.menu_node.and_then(&map);
+        let selected = self.selected.and_then(&map);
+        let keyboard = self.keyboard && (self.selected.is_none() || selected.is_some());
+        self.invalidate();
+        self.view_root = view_root;
+        self.menu_node = menu_node;
+        self.keyboard = keyboard;
+        self.selected = selected;
+    }
+
     /// Move the keyboard selection; the first move starts from the item
     /// under the mouse.
     pub fn step(&mut self, model: &Model, step: Step) {
