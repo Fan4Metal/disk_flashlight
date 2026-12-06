@@ -1,9 +1,15 @@
-//! "About" dialog: icon, name, version, a short description, links and the
-//! interface language.
+//! The About dialog: icon, name, version, a short description, the author,
+//! the homepage, the license and the others' (the Licenses window), where
+//! the settings are kept, the interface language and the update check.
+//! The same in every app of the family.
+//!
+//! Groups parted by lines: who the program is; who made it with one row of
+//! links; where its settings are; the language; the updates. One colour a
+//! role: the text plain, the notes weak, the links as links.
 
-use egui::{Align, Layout, TextureHandle, Ui};
+use egui::{Key, TextureHandle, Ui};
 
-use crate::VERSION;
+use super::licenses::LicensesView;
 use crate::i18n::{LangChoice, set_lang, system_lang};
 use crate::update::{Status, Updates, release_url, version_of};
 
@@ -12,17 +18,29 @@ const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 /// Cargo joins several authors with `:`.
 const AUTHORS: &str = env!("CARGO_PKG_AUTHORS");
 /// Displayed icon size in points.
-const ICON_SIZE: f32 = 64.0;
+const ICON: f32 = 64.0;
+/// The dialog's width in points: the description should fit on one line
+/// in both languages.
+const WIDTH: f32 = 380.0;
+/// The space between the groups and the lines that part them.
+const GAP: f32 = 8.0;
+/// Between the links of a row.
+const DOT: &str = "·";
 /// Width of the language list, enough for its longest entry.
 const LANG_WIDTH: f32 = 220.0;
 
 #[derive(Default)]
 pub struct AboutDialog {
     pub open: bool,
+    /// Opened this frame: the key that opened it must not close it.
+    pub fresh: bool,
     /// Interface language (kept in the settings).
     pub lang: LangChoice,
     /// Rasterised on first show, at the display's pixel density.
     icon: Option<TextureHandle>,
+    /// The Licenses window is shown in place of the dialog; closed, it
+    /// gives way to the dialog again.
+    licenses: Option<LicensesView>,
 }
 
 /// Name of a language choice; the languages in their own language, so
@@ -44,52 +62,72 @@ fn lang_label(choice: LangChoice) -> String {
 impl AboutDialog {
     pub fn toggle(&mut self) {
         self.open = !self.open;
+        self.fresh = self.open;
     }
 
+    /// Draws the dialog while it is open; closes it on the cross, Esc,
+    /// Enter or a click outside. A language picked in it is applied at
+    /// once and left in `lang` for the settings.
     pub fn show(&mut self, ctx: &egui::Context, updates: &mut Updates) {
         if !self.open {
             return;
         }
-        let icon = super::app_icon(ctx, ICON_SIZE, &mut self.icon);
-
+        if let Some(view) = &mut self.licenses {
+            if view.show(ctx) {
+                self.licenses = None;
+                // The Esc that closed the licenses must not close About.
+                self.fresh = true;
+            }
+            return;
+        }
+        let fresh = std::mem::take(&mut self.fresh);
+        let mut show_licenses = None;
+        let icon = super::app_icon(ctx, ICON, &mut self.icon);
         let modal = egui::Modal::new(egui::Id::new("about")).show(ctx, |ui| {
-            ui.set_width(340.0);
+            ui.set_width(WIDTH);
+            // The cross in the top right corner, over the centred content
+            // (a child Ui takes no room in the layout).
+            let corner = egui::Rect::from_min_size(
+                egui::pos2(ui.max_rect().right() - 24.0, ui.cursor().top()),
+                egui::vec2(24.0, 24.0),
+            );
+            let closed = super::close_cross(&mut ui.new_child(egui::UiBuilder::new().max_rect(corner)));
             ui.vertical_centered(|ui| {
                 ui.add_space(4.0);
-                ui.image((icon.id(), egui::vec2(ICON_SIZE, ICON_SIZE)));
+                ui.image((icon.id(), egui::vec2(ICON, ICON)));
                 ui.add_space(6.0);
-                ui.heading("Disk Flashlight");
-                ui.label(tr!(format!("Version {VERSION}"), format!("Версия {VERSION}")));
-                ui.add_space(8.0);
+                ui.heading(crate::APP_NAME);
+                ui.weak(tr!(format!("Version {}", crate::VERSION), format!("Версия {}", crate::VERSION)));
+                ui.add_space(GAP);
                 ui.label(tr!(
                     "Disk space analyzer for Windows with a sunburst chart.",
-                    "Анализатор занятого места на дисках Windows с круговой диаграммой."
+                    "Анализатор места на дисках Windows с круговой диаграммой."
                 ));
-                ui.add_space(8.0);
-                let authors = AUTHORS.replace(':', ", ");
-                ui.label(tr!(format!("Author: {authors}"), format!("Автор: {authors}")));
-                open_link(ui, tr!("Homepage", "Сайт проекта"), REPOSITORY);
-                ui.weak(tr!(format!("{LICENSE} License"), format!("Лицензия {LICENSE}")));
-                let stored = crate::settings::location();
-                let place = if stored.portable {
-                    tr!("Settings: next to the program (portable)", "Настройки: рядом с программой (портативно)")
-                } else {
-                    tr!("Settings: in the user profile", "Настройки: в профиле пользователя")
-                };
-                let place = ui.weak(place);
-                match &stored.file {
-                    Some(file) => place.on_hover_text(file.display().to_string()),
-                    None => place.on_hover_text(tr!("Settings are not saved", "Настройки не сохраняются")),
-                };
-                ui.add_space(10.0);
-                ui.separator();
-                ui.add_space(6.0);
-                // Label over the list, both centred like the rest; a fixed
-                // width keeps the list from jumping when the language changes.
+                part(ui);
+                if !AUTHORS.is_empty() {
+                    let authors = AUTHORS.replace(':', ", ");
+                    ui.label(tr!(format!("Author: {authors}"), format!("Автор: {authors}")));
+                    ui.add_space(2.0);
+                }
+                match links(ui) {
+                    Some(Link::Homepage) => {
+                        if !crate::scan::win::shell_open(REPOSITORY) {
+                            log::warn!("could not open {REPOSITORY}");
+                        }
+                    }
+                    Some(Link::License) => show_licenses = Some(LicensesView::default()),
+                    Some(Link::ThirdParty) => show_licenses = Some(LicensesView::third_party()),
+                    None => {}
+                }
+                part(ui);
+                settings_place(ui);
+                part(ui);
+                // The label over the list, both centred; a fixed width
+                // keeps the list from jumping when the language changes.
                 ui.weak(tr!("Interface language", "Язык интерфейса"));
                 let mut choice = self.lang;
                 // A combo box lays itself out left to right, ignoring the
-                // centring: indent it by hand (`width` is its outer width).
+                // centring: indented by hand (`width` is its outer width).
                 ui.horizontal(|ui| {
                     ui.add_space(((ui.available_width() - LANG_WIDTH) / 2.0).max(0.0));
                     egui::ComboBox::from_id_salt("language")
@@ -105,23 +143,98 @@ impl AboutDialog {
                     self.lang = choice;
                     set_lang(choice.resolve());
                 }
-                ui.add_space(10.0);
-                ui.separator();
-                ui.add_space(6.0);
+                part(ui);
                 update_section(ui, updates);
-                ui.add_space(8.0);
+                ui.add_space(4.0);
             });
-            close_button(ui)
+            closed
         });
-        if modal.inner || modal.should_close() {
+        let closed = modal.inner
+            || (!fresh
+                && (ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Enter))
+                    || modal.should_close()));
+        if show_licenses.is_some() {
+            self.licenses = show_licenses;
+        } else if closed {
             self.open = false;
         }
     }
 }
 
+/// The line between two groups, with room on either side.
+fn part(ui: &mut Ui) {
+    ui.add_space(GAP);
+    ui.separator();
+    ui.add_space(GAP);
+}
+
+/// A link of the dialog's row of links.
+enum Link {
+    Homepage,
+    License,
+    ThirdParty,
+}
+
+/// The homepage, the program's license and the others' on one line,
+/// centred, a dot between them; the one clicked.
+fn links(ui: &mut Ui) -> Option<Link> {
+    let mut items = Vec::new();
+    if !REPOSITORY.is_empty() {
+        items.push((Link::Homepage, tr!("Homepage", "Сайт проекта").to_owned()));
+    }
+    if !LICENSE.is_empty() {
+        items.push((Link::License, tr!(format!("{LICENSE} License"), format!("Лицензия {LICENSE}"))));
+    }
+    items.push((Link::ThirdParty, tr!("Third-party licenses…", "Сторонние лицензии…").to_owned()));
+    // A row is laid out from the left: it is given its own width, which
+    // the centred column then centres.
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let width = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::WHITE).size().x;
+    let space = ui.spacing().item_spacing.x;
+    let texts: f32 = items.iter().map(|(_, text)| width(text)).sum();
+    let dots = (items.len() - 1) as f32 * (width(DOT) + 2.0 * space);
+    let size = egui::vec2(texts + dots, ui.spacing().interact_size.y);
+    let layout = egui::Layout::left_to_right(egui::Align::Center);
+    let mut clicked = None;
+    ui.allocate_ui_with_layout(size, layout, |ui| {
+        for (i, (link, text)) in items.into_iter().enumerate() {
+            if i > 0 {
+                ui.weak(DOT);
+            }
+            let response = ui.link(text);
+            let response = match link {
+                Link::Homepage => response.on_hover_text(REPOSITORY),
+                Link::ThirdParty => response.on_hover_text(tr!(
+                    "The libraries and fonts compiled into the program",
+                    "Библиотеки и шрифты, вошедшие в программу"
+                )),
+                Link::License => response,
+            };
+            if response.clicked() {
+                clicked = Some(link);
+            }
+        }
+    });
+    clicked
+}
+
+/// Where the settings are kept, weak, the file's path in the tooltip.
+fn settings_place(ui: &mut Ui) {
+    let stored = crate::settings::location();
+    let place = ui.weak(if stored.portable {
+        tr!("Settings are kept next to the program (portable)", "Настройки хранятся рядом с программой (портативно)")
+    } else {
+        tr!("Settings are kept in the user profile", "Настройки хранятся в профиле пользователя")
+    });
+    match &stored.file {
+        Some(path) => place.on_hover_text(path.display().to_string()),
+        None => place.on_hover_text(tr!("Settings are not saved", "Настройки не сохраняются")),
+    };
+}
+
 /// A link labelled `text` that opens `url` in the browser, the address in
 /// its tooltip.
-pub(super) fn open_link(ui: &mut Ui, text: &str, url: &str) {
+fn open_link(ui: &mut Ui, text: &str, url: &str) {
     if ui.link(text).on_hover_text(url).clicked() && !crate::scan::win::shell_open(url) {
         log::warn!("could not open {url}");
     }
@@ -178,11 +291,4 @@ fn update_section(ui: &mut Ui, updates: &mut Updates) {
                 .on_hover_text(e);
         }
     }
-}
-
-fn close_button(ui: &mut Ui) -> bool {
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.button(tr!("Close", "Закрыть")).clicked()
-    })
-    .inner
 }

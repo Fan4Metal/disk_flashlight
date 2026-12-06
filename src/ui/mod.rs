@@ -3,6 +3,7 @@ pub mod chart;
 pub mod errors;
 pub mod files;
 pub mod icons;
+pub mod licenses;
 pub mod path_field;
 pub mod search;
 pub mod toolbar;
@@ -76,6 +77,17 @@ pub fn theme_button(ui: &mut Ui, theme: ThemePreference) -> Response {
         ThemePreference::Dark => Icon::ThemeDark,
     };
     icon_button(ui, icon, false, tip)
+}
+
+/// A cross that closes a dialog; true when clicked.
+pub fn close_cross(ui: &mut Ui) -> bool {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::click());
+    let visuals = ui.style().interact(&response);
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 3.0, visuals.bg_fill);
+    }
+    icons::paint(ui.painter(), Icon::Close, rect.center(), icons::SIZE, visuals.fg_stroke.color, visuals.bg_fill);
+    response.on_hover_text(tr!("Close", "Закрыть")).clicked()
 }
 
 /// A new generation for highlights on the chart (search matches, a file

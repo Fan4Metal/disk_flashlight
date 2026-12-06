@@ -28,7 +28,9 @@ EXE = ROOT / "target" / "release" / "disk_flashlight.exe"
 ICON = ROOT / "target" / "app.ico"
 
 # Files the installer takes from the repository (see [Files] in setup.iss).
-BUNDLED_FILES = ["LICENSE", "README.md", "README.ru.md"]
+BUNDLED_FILES = ["LICENSE", "README.md", "README.ru.md", "licenses/THIRD_PARTY_NOTICES.txt"]
+# Licences shipped with the portable archive (the documentation is on GitHub).
+PORTABLE_FILES = ["LICENSE", "licenses/THIRD_PARTY_NOTICES.txt"]
 # Folder inside the portable archive, so that extracting "here" does not drop the exe among other files.
 PORTABLE_DIR = "Disk Flashlight"
 # Must match settings::PORTABLE_FILE in src/settings.rs.
@@ -227,7 +229,7 @@ def check_prerequisites() -> tuple[str, Path]:
 
 
 def make_portable_zip(version: str) -> Path:
-    """Archive with the exe and an empty settings file in the PORTABLE_DIR folder (the documentation is on GitHub).
+    """Archive with the exe, the licences and an empty settings file in the PORTABLE_DIR folder.
 
     The settings file next to the exe (settings::PORTABLE_FILE) makes the copy keep its settings there
     instead of in %APPDATA%."""
@@ -238,6 +240,8 @@ def make_portable_zip(version: str) -> Path:
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         z.write(EXE, f"{PORTABLE_DIR}/{EXE.name}")
         z.writestr(f"{PORTABLE_DIR}/{PORTABLE_SETTINGS}", "")
+        for name in PORTABLE_FILES:
+            z.write(ROOT / name, f"{PORTABLE_DIR}/{name}")
     return archive
 
 

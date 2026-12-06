@@ -121,7 +121,7 @@ The file is UTF-8 with a byte order mark, so that Excel reads non-ASCII names. F
 ### Interface
 
 - **Languages.** The interface is available in English and Russian. The language follows that of Windows (Russian when Windows is shown in Russian, English otherwise) and can be chosen in the **About** window; sizes, dates and numbers follow the language (`4.6 GB` and `2024-03-15` in English, `4,6 ГБ` and `15.03.2024` in Russian). The command-line modes print in English.
-- **Themes.** Light and dark themes are switched by the button with a sun, a moon or a half-filled circle next to **About**: a click moves from following the Windows setting (the default) to the light theme, then to the dark one and back. The chart has a palette of its own for each theme; on the dark one the colours are deeper and fade towards the background further out.
+- **Themes.** Light and dark themes are switched by the button with a sun, a moon or a half-filled circle next to the **About** button (an "i" in a circle): a click moves from following the Windows setting (the default) to the light theme, then to the dark one and back. The chart has a palette of its own for each theme; on the dark one the colours are deeper and fade towards the background further out.
 - **Status bar.** The status bar shows the directory and file counts, the logical size, the allocated size and the slack for the current root.
 
 ### Settings and portable mode
@@ -281,12 +281,13 @@ The workflow stops if the tag does not match the version in `Cargo.toml`. A manu
 | `src/scan/win.rs` | Win32 helpers: drives, directory listing, cluster size, compressed sizes, Recycle Bin, Explorer |
 | `src/layout.rs` | Sunburst layout and hit testing |
 | `src/render.rs` | Tessellation of sectors into an `egui::Mesh`, palettes for both themes |
-| `src/ui/` | Chart widget, directory tree, Largest files, Search and Types tabs, path field, toolbar and status bar, About and Access errors windows |
+| `src/ui/` | Chart widget, directory tree, Largest files, Search and Types tabs, path field, toolbar and status bar, painted icons, About, Licenses and Access errors windows |
 | `src/history.rs` | Back/forward navigation history |
 | `src/settings.rs` | Settings kept between runs, portable mode |
 | `src/i18n.rs`, `src/format.rs` | English and Russian interface; sizes, numbers and dates in the interface language |
-| `tools/` | Installer script (`setup.iss`) and release script (`make_release.py`) |
+| `tools/` | Installer script (`setup.iss`), release script (`make_release.py`) and the script that writes the third-party notices (`notices.py`) |
+| `licenses/` | Licences and copyright notices of the libraries and fonts compiled into the program |
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The libraries and fonts compiled into the program keep their own licences, collected in [licenses/THIRD_PARTY_NOTICES.txt](licenses/THIRD_PARTY_NOTICES.txt); the installer and the portable archive include that file, and the **About** window shows both texts (**MIT License** and **Third-party licenses…**).
